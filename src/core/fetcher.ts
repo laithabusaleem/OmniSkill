@@ -36,6 +36,22 @@ function authHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
+/** Read the body in chunks so an oversized response is dropped instead of buffered. */
+async function readLimited(res: Response, maxBytes: number): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = res.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) await reader.cancel();
+    assertResponseSize(size, maxBytes);
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function fetchWithLimits(
   url: string,
   options: FetchOptions,
@@ -80,8 +96,7 @@ async function fetchWithLimits(
       throw new OmniError("GITHUB_HTTP", `GitHub HTTP ${res.status} for ${url}`);
     }
 
-    const buf = Buffer.from(await res.arrayBuffer());
-    assertResponseSize(buf.byteLength, maxBytes);
+    const buf = await readLimited(res, maxBytes);
     return { status: res.status, headers: res.headers, text: buf.toString("utf8") };
   } catch (err) {
     if (err instanceof OmniError) throw err;

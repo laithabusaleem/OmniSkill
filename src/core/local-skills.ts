@@ -1,15 +1,25 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { SkillRecord, SkillRegistry, SkillSource } from "../types/index.js";
 import { writeCachedSkill, writeCacheMeta } from "./cache.js";
 import { contentHash, resolveInsideRoot } from "./security.js";
 import { parseSkillMarkdown } from "./skill-parser.js";
-import { saveRegistry, skillIdFor, upsertSkills, upsertSource } from "./registry.js";
+import { isRestricted, saveRegistry, skillIdFor, upsertSkills, upsertSource } from "./registry.js";
 
 const LOCAL_SOURCE_ID = "local__project-skills";
 
-function walkSkillFiles(dir: string, out: string[], depth = 0): void {
-  if (depth > 6) return;
+/** True when the path, after following links, is still inside the project. */
+function staysInside(projectRoot: string, path: string): boolean {
+  try {
+    const rel = relative(realpathSync(projectRoot), realpathSync(path));
+    return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  } catch {
+    return false;
+  }
+}
+
+function walkSkillFiles(projectRoot: string, dir: string, out: string[], depth = 0): void {
+  if (depth > 6 || !staysInside(projectRoot, dir)) return;
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -25,8 +35,8 @@ function walkSkillFiles(dir: string, out: string[], depth = 0): void {
     } catch {
       continue;
     }
-    if (st.isDirectory()) walkSkillFiles(full, out, depth + 1);
-    else if (st.isFile() && name === "SKILL.md") out.push(full);
+    if (st.isDirectory()) walkSkillFiles(projectRoot, full, out, depth + 1);
+    else if (st.isFile() && name === "SKILL.md" && staysInside(projectRoot, full)) out.push(full);
   }
 }
 
@@ -75,8 +85,12 @@ export function discoverLocalSkills(
       warnings.push(`Local skill dir missing: ${rel}`);
       continue;
     }
+    if (!staysInside(projectRoot, abs)) {
+      warnings.push(`Skipped local skill dir that links outside the project: ${rel}`);
+      continue;
+    }
     const files: string[] = [];
-    walkSkillFiles(abs, files);
+    walkSkillFiles(projectRoot, abs, files);
     for (const file of files) {
       const relPath = relative(projectRoot, file).split(sep).join("/");
       let raw: string;
@@ -95,6 +109,10 @@ export function discoverLocalSkills(
       }
       const id = skillIdFor(LOCAL_SOURCE_ID, relPath);
       const hash = contentHash(raw);
+      // Approval covers the reviewed content only; a rejection covers the skill.
+      const existing = registry.skills.find((s) => s.id === id);
+      const keepDecision =
+        existing && (existing.contentHash === hash || existing.disabled || isRestricted(existing.trustStatus));
       writeCachedSkill(projectRoot, id, raw);
       writeCacheMeta(projectRoot, id, {
         sourceId: LOCAL_SOURCE_ID,
@@ -127,7 +145,8 @@ export function discoverLocalSkills(
         cacheStatus: "cached",
         contentHash: hash,
         lastSyncedAt: new Date().toISOString(),
-        trustStatus: "unreviewed",
+        trustStatus: (keepDecision && existing.trustStatus) || "unreviewed",
+        disabled: keepDecision ? existing.disabled : undefined,
         kind: "skill",
         licenseHint: typeof meta.license === "string" ? meta.license : undefined,
         reviewNotes: "Imported from local directory — treat as untrusted.",

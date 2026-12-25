@@ -10,6 +10,7 @@ import {
 } from "./fetcher.js";
 import {
   effectiveTrust,
+  isRestricted,
   skillIdFor,
   sourceIdFor,
   upsertSkills,
@@ -55,6 +56,9 @@ export async function addRepository(
   }
 
   const skillPaths = discoverSkillPaths(tree);
+  // Refreshing must not undo a quarantine or block, and new skills inherit it.
+  const previousTrust = registry.sources.find((s) => s.id === sourceId)?.trustStatus;
+  const sourceTrust = previousTrust && isRestricted(previousTrust) ? previousTrust : "unreviewed";
   const next = upsertSource(registry, {
     id: sourceId,
     owner: ref.owner,
@@ -62,7 +66,7 @@ export async function addRepository(
     url: ref.url,
     description: `Discovered from ${ref.owner}/${ref.repo}`,
     lastSyncedAt: new Date().toISOString(),
-    trustStatus: "unreviewed",
+    trustStatus: sourceTrust,
   });
 
   const summary: SyncSummary = {
@@ -108,7 +112,8 @@ export async function addRepository(
         cacheStatus: "cached",
         contentHash: hash,
         lastSyncedAt: new Date().toISOString(),
-        trustStatus: "unreviewed",
+        trustStatus: existing && isRestricted(existing.trustStatus) ? existing.trustStatus : sourceTrust,
+        disabled: existing?.disabled,
       });
       summary.registered += 1;
       summary.cached += 1;

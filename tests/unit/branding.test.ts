@@ -45,8 +45,9 @@ describe("branding and attribution", () => {
     delete process.env.OMNISKILL_REPO_URL;
     const url = resolveRepositoryUrl(cfg, {});
     expect(url).toBeUndefined();
-    expect(formatAttributionFooter(cfg, { repositoryUrl: undefined })).toBe(
-      "Generated with OmniSkill",
+    // package.json declares the real repository, so the default footer links to it.
+    expect(formatAttributionFooter(cfg)).toBe(
+      "Generated with OmniSkill · https://github.com/laithabusaleem/OmniSkill",
     );
     // Explicit empty package meta — never invent OWNER/REPO
     expect(resolveRepositoryUrl(defaultConfig(), { name: "omniskill" })).toBeUndefined();
@@ -113,7 +114,9 @@ Body
     });
     expect(bundled.markdown).toContain("## Provenance");
     expect(bundled.markdown).toContain("third-party");
-    expect(bundled.attributionFooter).toBe("Generated with OmniSkill");
+    expect(bundled.attributionFooter).toBe(
+      "Generated with OmniSkill · https://github.com/laithabusaleem/OmniSkill",
+    );
     expect(bundled.markdown).toContain("Generated with OmniSkill");
 
     const noAttr = buildBundle({

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { accessSync, constants, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import type { AdapterContext, MediaProcessor } from "../adapters/contracts.js";
 import type { LifecycleStatus } from "../types.js";
 
@@ -15,16 +15,26 @@ export interface MediaProbeResult {
   raw?: unknown;
 }
 
+/**
+ * Look a binary up in absolute PATH entries only. Windows `where` checks the current
+ * directory first, which would run an ffmpeg.exe planted in an untrusted repository.
+ */
 function which(cmd: string): string | undefined {
-  const isWin = process.platform === "win32";
-  const finder = isWin ? "where" : "which";
-  const res = spawnSync(finder, [cmd], { encoding: "utf8" });
-  if (res.status !== 0) return undefined;
-  const line = (res.stdout || "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find(Boolean);
-  return line && existsSync(line) ? line : line || undefined;
+  const names = process.platform === "win32" ? [`${cmd}.exe`, `${cmd}.com`] : [cmd];
+  for (const entry of (process.env.PATH ?? "").split(delimiter)) {
+    const dir = entry.replace(/^"|"$/g, "");
+    if (!isAbsolute(dir)) continue;
+    for (const name of names) {
+      const file = join(dir, name);
+      try {
+        accessSync(file, constants.X_OK);
+        if (statSync(file).isFile()) return file;
+      } catch {
+        // not here
+      }
+    }
+  }
+  return undefined;
 }
 
 export function resolveFfmpegBin(): { ffmpeg?: string; ffprobe?: string } {
@@ -32,7 +42,7 @@ export function resolveFfmpegBin(): { ffmpeg?: string; ffprobe?: string } {
   const fromEnvP = process.env.OMNISKILL_FFPROBE;
   return {
     ffmpeg: fromEnvF && existsSync(fromEnvF) ? fromEnvF : which("ffmpeg"),
-    ffprobe: fromEnvP && existsSync(fromEnvP) ? fromEnvP : which("ffprobe") || which("ffmpeg"),
+    ffprobe: fromEnvP && existsSync(fromEnvP) ? fromEnvP : which("ffprobe"),
   };
 }
 

@@ -148,8 +148,8 @@ export function evaluateSkills(options: {
     let decision: EvaluationDecision = "select";
     if (kind !== "skill" && kind !== "prompt-template") decision = "reject";
     if (trust === "quarantined" || trust === "blocked" || skill.disabled) decision = "reject";
-    if (securityScore <= 2) decision = "review";
-    if (trust === "unreviewed" && !options.config.discovery.allowUnreviewedAutoSelect) decision = "review";
+    if (decision === "select" && securityScore <= 2) decision = "review";
+    if (decision === "select" && trust === "unreviewed" && !options.config.discovery.allowUnreviewedAutoSelect) decision = "review";
     if (decision === "select" && !selectedSet.has(skill.id) && candidate.score < options.config.matching.minScore) {
       decision = "reject";
     }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
-import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { OmniError } from "./errors.js";
 
 const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
@@ -32,6 +32,14 @@ export function isTrustedGitHubHost(hostname: string): boolean {
   return false;
 }
 
+function repoRef(owner: string, repo: string): RepoRef {
+  // "." and ".." match the name pattern but change which API URL gets requested.
+  if ([owner, repo].some((part) => part === "." || part === "..")) {
+    throw new OmniError("REPO_INVALID", `Invalid owner/repo: ${owner}/${repo}`);
+  }
+  return { owner, repo, url: `https://github.com/${owner}/${repo}` };
+}
+
 export function parseGitHubRepo(input: string): RepoRef {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -43,9 +51,7 @@ export function parseGitHubRepo(input: string): RepoRef {
   const ownerRepo = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/;
   const matchSimple = ownerRepo.exec(trimmed);
   if (matchSimple) {
-    const owner = matchSimple[1]!;
-    const repo = matchSimple[2]!;
-    return { owner, repo, url: `https://github.com/${owner}/${repo}` };
+    return repoRef(matchSimple[1]!, matchSimple[2]!);
   }
 
   let url: URL;
@@ -75,7 +81,7 @@ export function parseGitHubRepo(input: string): RepoRef {
   if (!ownerRepo.test(`${owner}/${repo}`)) {
     throw new OmniError("REPO_INVALID", `Invalid owner/repo in URL: ${owner}/${repo}`);
   }
-  return { owner, repo, url: `https://github.com/${owner}/${repo}` };
+  return repoRef(owner, repo);
 }
 
 export function assertSafeRelativePath(relPath: string, label = "path"): string {
@@ -120,17 +126,38 @@ export function assertNotSymlink(filePath: string, label = "path"): void {
   }
 }
 
+/**
+ * Reject a write target when it, or any directory between it and the project root, is a link.
+ * A cloned repository can contain such links and point them anywhere on disk.
+ */
+export function assertNoSymlinkBelow(projectRoot: string, target: string, label = "path"): void {
+  const root = resolve(projectRoot);
+  const rel = relative(root, resolve(target));
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new OmniError("PATH_UNSAFE", `${label} is outside the project: ${target}`);
+  }
+  let current = root;
+  for (const part of rel.split(sep).filter(Boolean)) {
+    current = join(current, part);
+    assertNotSymlink(current, label);
+  }
+}
+
 export function contentHash(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
 export function redactSecrets(text: string): string {
   return text
-    .replace(/(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*["']?[^\s"'\\]+/gi, "$1=[REDACTED]")
-    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
-    .replace(/ghp_[A-Za-z0-9]{20,}/g, "[REDACTED_TOKEN]")
+    // key=value, key: "quoted value", JSON {"key": "value"}, and "Authorization: Bearer value"
+    .replace(
+      /((?:api[_-]?key|token|secret|password|passwd|authorization)["'\\]*\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:(?:bearer|basic)\s+)?\S+)/gi,
+      "$1[REDACTED]",
+    )
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED]")
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_TOKEN]")
     .replace(/github_pat_[A-Za-z0-9_]{20,}/g, "[REDACTED_TOKEN]")
-    .replace(/sk-[A-Za-z0-9]{20,}/g, "[REDACTED_TOKEN]")
+    .replace(/\bsk-[A-Za-z0-9_-]{20,}/g, "[REDACTED_TOKEN]")
     .replace(/AKIA[0-9A-Z]{16}/g, "[REDACTED_AWS_KEY]");
 }
 

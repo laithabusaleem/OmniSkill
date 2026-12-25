@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { atomicWriteJson, ensureOmniDirs, paths } from "../core/config.js";
+import { assertNoSymlinkBelow } from "../core/security.js";
 import type { ArtifactManifest, ArtifactRecord } from "./types.js";
 
 export const ARTIFACTS_DIR = "artifacts";
@@ -50,10 +51,11 @@ export function artifactManifestPath(projectRoot: string): string {
 
 export function ensureArtifactDirs(projectRoot: string): void {
   ensureOmniDirs(projectRoot);
-  mkdirSync(artifactsRoot(projectRoot), { recursive: true });
-  mkdirSync(join(artifactsRoot(projectRoot), "media"), { recursive: true });
-  mkdirSync(join(artifactsRoot(projectRoot), "docs"), { recursive: true });
-  mkdirSync(join(artifactsRoot(projectRoot), "derived"), { recursive: true });
+  for (const name of ["media", "docs", "derived"]) {
+    const dir = join(artifactsRoot(projectRoot), name);
+    assertNoSymlinkBelow(projectRoot, dir, "artifact directory");
+    mkdirSync(dir, { recursive: true });
+  }
 }
 
 export function loadArtifactManifest(projectRoot: string): ArtifactManifest {

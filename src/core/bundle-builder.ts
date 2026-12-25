@@ -4,7 +4,7 @@ import type { MatchResult, OmniConfig, ProjectProfile, SkillRegistry } from "../
 import { formatAttributionFooter, provenancePreamble, resolveRepositoryUrl } from "./branding.js";
 import { readCachedSkillVerified } from "./cache.js";
 import { paths } from "./config.js";
-import { scanSuspiciousInstructions } from "./security.js";
+import { contentHash, scanSuspiciousInstructions } from "./security.js";
 
 export interface BundleOptions {
   maxChars: number;
@@ -21,6 +21,17 @@ export interface BuiltBundle {
   attributionFooter: string | null;
 }
 
+/** Registry and profile values are untrusted: keep each one on its own line. */
+function inline(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/`/g, "'");
+}
+
+/** A fence longer than any backtick run in the content, so the content cannot close it. */
+function fenceFor(content: string): string {
+  const longest = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
 function profileSummary(profile: ProjectProfile | null): string {
   if (!profile) return "_No project profile available. Run `omniskill scan`._";
   return [
@@ -30,7 +41,7 @@ function profileSummary(profile: ProjectProfile | null): string {
     `- CI: ${profile.ci.join(", ") || "none detected"}`,
     `- Monorepo: ${profile.monorepo ? "yes" : "no"}`,
     `- Scanned at: ${profile.scannedAt}`,
-  ].join("\n");
+  ].map(inline).join("\n");
 }
 
 export function buildBundle(options: {
@@ -93,18 +104,18 @@ export function buildBundle(options: {
       ? options.registry.sources.find((s) => s.id === skill.sourceId)
       : undefined;
 
-    skillSections.push(`### ${candidate.name}`);
+    skillSections.push(`### ${inline(candidate.name)}`);
     skillSections.push("");
-    skillSections.push(`- Skill ID: \`${candidate.skillId}\``);
+    skillSections.push(`- Skill ID: \`${inline(candidate.skillId)}\``);
     skillSections.push(`- Score: ${candidate.score}`);
     if (source) {
-      skillSections.push(`- Source repository: ${source.url}`);
-      skillSections.push(`- Source: \`${source.owner}/${source.repo}\``);
+      skillSections.push(`- Source repository: ${inline(source.url)}`);
+      skillSections.push(`- Source: \`${inline(`${source.owner}/${source.repo}`)}\``);
     } else {
       skillSections.push("- Source: unknown");
     }
-    if (skill) skillSections.push(`- Path in source: \`${skill.path}\``);
-    skillSections.push(`- Reasons: ${candidate.reasons.join("; ") || "n/a"}`);
+    if (skill) skillSections.push(`- Path in source: \`${inline(skill.path)}\``);
+    skillSections.push(`- Reasons: ${inline(candidate.reasons.join("; ")) || "n/a"}`);
     skillSections.push("- Ownership: **third-party** (not authored by OmniSkill)");
     skillSections.push("");
 
@@ -126,7 +137,7 @@ export function buildBundle(options: {
     }
     const cached = verified.content;
 
-    const hash = cached.length.toString(36) + cached.slice(0, 64);
+    const hash = contentHash(cached);
     if (seenHashes.has(hash)) {
       skillSections.push("_Duplicate content skipped._");
       skillSections.push("");
@@ -141,9 +152,10 @@ export function buildBundle(options: {
 
     skillSections.push("#### Untrusted skill instructions");
     skillSections.push("");
-    skillSections.push("```markdown");
+    const fence = fenceFor(cached);
+    skillSections.push(`${fence}markdown`);
     skillSections.push(cached.trimEnd());
-    skillSections.push("```");
+    skillSections.push(fence);
     skillSections.push("");
   }
 

@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import type { OmniConfig } from "../types/index.js";
 import { OmniError } from "./errors.js";
+import { assertNoSymlinkBelow } from "./security.js";
 
 export const OMNI_DIR = ".omni";
 export const PROFILE_FILE = "profile.json";
@@ -92,6 +93,7 @@ export function paths(projectRoot: string) {
 export function ensureOmniDirs(projectRoot: string): void {
   const p = paths(projectRoot);
   for (const dir of [p.root, p.skills, p.bundles, p.backups, p.plans]) {
+    assertNoSymlinkBelow(projectRoot, dir, "OmniSkill directory");
     mkdirSync(dir, { recursive: true });
   }
 }
@@ -138,5 +140,8 @@ export function requireOmniInitialized(projectRoot: string): void {
     throw new OmniError("NOT_INITIALIZED", "OmniSkill is not initialized in this project.", {
       hint: "Run `omniskill init` first.",
     });
+  }
+  for (const dir of [p.skills, p.bundles, p.backups, p.plans]) {
+    assertNoSymlinkBelow(projectRoot, dir, "OmniSkill directory");
   }
 }

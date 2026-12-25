@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { atomicWriteText, paths } from "./config.js";
 import { OmniError } from "./errors.js";
-import { assertNotSymlink } from "./security.js";
+import { assertNoSymlinkBelow } from "./security.js";
 
 export const BEGIN_MARKER = "<!-- OMNISKILL:BEGIN -->";
 export const END_MARKER = "<!-- OMNISKILL:END -->";
@@ -77,10 +77,8 @@ export function installManagedInstructions(options: {
   dryRun?: boolean;
 }): InstallResult {
   const { projectRoot, destination, managedBody, dryRun } = options;
+  assertNoSymlinkBelow(projectRoot, destination, "instruction file");
   const exists = existsSync(destination);
-  if (exists) {
-    assertNotSymlink(destination, "instruction file");
-  }
   const previous = exists ? readFileSync(destination, "utf8") : "";
   if (exists) validateMarkers(previous);
 
@@ -122,10 +120,8 @@ export function installDedicatedManagedFile(options: {
 }): InstallResult {
   const { projectRoot, destination, dryRun } = options;
   const next = options.content.endsWith("\n") ? options.content : `${options.content}\n`;
+  assertNoSymlinkBelow(projectRoot, destination, "instruction file");
   const exists = existsSync(destination);
-  if (exists) {
-    assertNotSymlink(destination, "instruction file");
-  }
   const previous = exists ? readFileSync(destination, "utf8") : "";
   if (previous === next) {
     return { destination, action: dryRun ? "preview" : "unchanged", content: next };

@@ -174,6 +174,10 @@ export function skillIdFor(sourceId: string, relPath: string): string {
   return `${sourceId}__${slug}`;
 }
 
+export function isRestricted(trust: TrustStatus | undefined): boolean {
+  return trust === "quarantined" || trust === "blocked";
+}
+
 export function effectiveTrust(skill: SkillRecord, sources: SkillSource[]): TrustStatus {
   if (skill.trustStatus) return skill.trustStatus;
   const source = sources.find((s) => s.id === skill.sourceId);

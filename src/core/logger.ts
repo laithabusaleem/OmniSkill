@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { LogEvent } from "../types/index.js";
 import { paths } from "./config.js";
-import { redactSecrets } from "./security.js";
+import { assertNoSymlinkBelow, redactSecrets } from "./security.js";
 
 export function appendLog(projectRoot: string, event: LogEvent): void {
   const file = paths(projectRoot).log;
@@ -17,6 +17,7 @@ export function appendLog(projectRoot: string, event: LogEvent): void {
         }
       : undefined,
   };
+  assertNoSymlinkBelow(projectRoot, file, "log file");
   appendFileSync(file, `${JSON.stringify(safe)}\n`, "utf8");
 }
 

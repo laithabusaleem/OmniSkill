@@ -16,8 +16,8 @@ function parseSimpleYaml(frontmatter: string): Record<string, unknown> {
     currentList = null;
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trimEnd();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!.trimEnd();
     if (!line.trim() || line.trim().startsWith("#")) continue;
 
     const listItem = /^\s*-\s+(.*)$/.exec(line);
@@ -26,7 +26,10 @@ function parseSimpleYaml(frontmatter: string): Record<string, unknown> {
       continue;
     }
 
-    const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
+    // Indented lines belong to a nested structure and must not replace top-level keys.
+    if (/^\s/.test(line)) continue;
+
+    const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
     if (!kv) {
       flushList();
       continue;
@@ -35,7 +38,21 @@ function parseSimpleYaml(frontmatter: string): Record<string, unknown> {
     const key = kv[1]!;
     assertSafeYamlKey(key);
     const value = kv[2]!.trim();
-    if (value === "" || value === "|" || value === ">") {
+    if (/^[|>][-+0-9]*$/.test(value)) {
+      const block: string[] = [];
+      while (i + 1 < lines.length && (/^\s/.test(lines[i + 1]!) || lines[i + 1] === "")) {
+        i += 1;
+        block.push(lines[i]!.trimEnd());
+      }
+      const indents = block.filter(Boolean).map((l) => l.length - l.trimStart().length);
+      const indent = indents.length ? Math.min(...indents) : 0;
+      result[key] = block
+        .map((l) => l.slice(indent))
+        .join(value.startsWith(">") ? " " : "\n")
+        .trim();
+      continue;
+    }
+    if (value === "") {
       currentKey = key;
       currentList = [];
       continue;

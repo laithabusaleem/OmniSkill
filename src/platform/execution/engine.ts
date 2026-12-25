@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { paths, ensureOmniDirs } from "../../core/config.js";
+import { OmniError } from "../../core/errors.js";
+import { assertNoSymlinkBelow } from "../../core/security.js";
 import type { WorkflowPlan, WorkflowStage } from "../../types/index.js";
 import { registerArtifact, derivedPath } from "../artifacts.js";
 import { FfmpegAdapter, ffmpegAvailable } from "../media/ffmpeg-adapter.js";
@@ -13,11 +15,15 @@ function jobsRoot(projectRoot: string): string {
 }
 
 export function jobPath(projectRoot: string, jobId: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(jobId)) {
+    throw new OmniError("JOB_ID_INVALID", `Invalid job id: ${jobId}`);
+  }
   return join(jobsRoot(projectRoot), `${jobId}.json`);
 }
 
 export function saveJob(projectRoot: string, job: ExecutionJob): void {
   ensureOmniDirs(projectRoot);
+  assertNoSymlinkBelow(projectRoot, jobsRoot(projectRoot), "jobs directory");
   mkdirSync(jobsRoot(projectRoot), { recursive: true });
   writeFileSync(jobPath(projectRoot, job.id), `${JSON.stringify(job, null, 2)}\n`, "utf8");
 }
@@ -128,6 +134,7 @@ async function runStage(
 ): Promise<ExecutionStepResult> {
   // Always write a stage note artifact (document) — not claimed as final media
   const notePath = derivedPath(projectRoot, "stages", `${stage.id}.md`);
+  assertNoSymlinkBelow(projectRoot, notePath, "stage notes");
   mkdirSync(dirname(notePath), { recursive: true });
   writeFileSync(
     notePath,
