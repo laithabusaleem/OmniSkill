@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BEGIN_MARKER,
   END_MARKER,
@@ -40,6 +40,21 @@ describe("installer edge cases", () => {
     expect(restored).toContain("Keep forever");
     expect(restored).not.toContain("version-two");
     expect(restored).not.toContain(BEGIN_MARKER);
+  });
+
+  it("keeps both backups when two installs share a millisecond", () => {
+    const root = makeTempDir();
+    const dest = join(root, "CLAUDE.md");
+    writeFileSync(dest, "original\n", "utf8");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      const first = installManagedInstructions({ projectRoot: root, destination: dest, managedBody: "one" });
+      const second = installManagedInstructions({ projectRoot: root, destination: dest, managedBody: "two" });
+      expect(second.backupPath).not.toBe(first.backupPath);
+      expect(readFileSync(first.backupPath!, "utf8")).toBe("original\n");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("rejects END before BEGIN", () => {

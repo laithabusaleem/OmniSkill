@@ -65,7 +65,10 @@ function backupFile(projectRoot: string, filePath: string): string {
   const backups = paths(projectRoot).backups;
   mkdirSync(backups, { recursive: true });
   const base = filePath.replace(/[\\/:]/g, "_");
-  const dest = join(backups, `${base}.${Date.now()}.bak`);
+  // Two installs can land in the same millisecond: never overwrite an older backup.
+  const stamp = Date.now();
+  let dest = join(backups, `${base}.${stamp}.bak`);
+  for (let n = 1; existsSync(dest); n += 1) dest = join(backups, `${base}.${stamp}-${n}.bak`);
   copyFileSync(filePath, dest);
   return dest;
 }
