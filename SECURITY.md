@@ -20,7 +20,11 @@ OmniSkill downloads third-party Markdown instructions into a developer project. 
 - Follow HTTP redirects only to an **exact / dot-boundary** allowlist of GitHub hosts (not naive `endsWith("github.com")`).
 - Enforce request timeouts and response size limits.
 - Reject skill paths with traversal (`..`), absolute paths, or empty segments before fetch/write.
-- Keep cache writes under `.omni/skills/<sanitized-id>/`; reject symlink destinations.
+- Keep cache writes under `.omni/skills/<sanitized-id>/`; reject symlink destinations, including linked parent directories of `.omni/` and agent instruction files.
+- Import local skills only when their real path is inside the project.
+- Resolve `ffmpeg`/`ffprobe` from absolute `PATH` entries only, never the current directory.
+- Quote skill bodies in a fence they cannot close, and keep skill metadata on single lines, in bundles.
+- Keep quarantine/block decisions when a source or local skill is refreshed; approval is dropped when content changes.
 - Verify cached skill content against recorded SHA-256 when `meta.json` is present; refuse mismatched content in bundles.
 - Refuse dangerous YAML frontmatter keys (`__proto__`, `constructor`, `prototype`).
 - Install agent instructions only inside identifiable managed markers (or a dedicated OmniSkill rule file), with backups.

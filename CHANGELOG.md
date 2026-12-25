@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Security:
+
+- `ffmpeg`/`ffprobe` lookup ignores the current directory (Windows `where` searched it first)
+- Skill text can no longer close its untrusted fence in a bundle; skill metadata cannot add lines
+- `add`, `sync` and `discover --local` keep quarantined/blocked decisions
+- Writes through linked `.omni`, `.cursor` or log paths are refused; local skills must resolve inside the project
+- Log redaction covers `Authorization: Bearer`, JSON keys, quoted values and `sk-proj-` keys
+- Repository ids containing `.` or `..` segments and job ids that are paths are rejected
+- Responses are dropped as soon as they pass the size limit instead of after buffering
+
+Fixed:
+
+- Block-scalar (`>` and `|`) skill descriptions; nested frontmatter keys no longer replace top-level ones
+- Blocked skills evaluate as `reject`, not `review`
+- Skills with the same length and opening text are no longer skipped as duplicates
+- `ffmpeg` is no longer used as `ffprobe`, which reported every render as unverified
+- Two attribution tests that failed since the repository URL was added to `package.json`
+
 ## 0.1.0 — 2026-10-10
 
 Universal capability platform foundation:
